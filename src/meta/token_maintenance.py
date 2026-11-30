@@ -31,13 +31,14 @@ class CheckedToken:
     platform: str
     secret_id: str
     json_wrapped: bool
-    app_id_secret_id: str
-    app_secret_secret_id: str
+    app_id_secret_id: str | None = None
+    app_secret_secret_id: str | None = None
 
 
-# Tokens Meta's debug_token endpoint can report on, each checked with the app that issued it
+# Tokens Meta's debug_token endpoint can report on. Instagram is checked with the app that issued it.
+# The Facebook page token comes from a different app to facebook_app_id, so it checks itself instead.
 CHECKED_TOKENS = [
-    CheckedToken("Facebook", "facebook_page_token", True, "facebook_app_id", "facebook_app_secret"),
+    CheckedToken("Facebook", "facebook_page_token", True),
     CheckedToken("Instagram", "instagram_bearer_token", False, "instagram_app_id", "instagram_app_secret"),
 ]
 
@@ -97,10 +98,13 @@ def check_token(entry: CheckedToken, now: datetime) -> str | None:
     """Return a problem description if the token is invalid or close to expiring, otherwise None."""
     raw = _secret(entry.secret_id)
     access_token = json.loads(raw)["access_token"] if entry.json_wrapped else raw
-    app_token = f"{_secret(entry.app_id_secret_id)}|{_secret(entry.app_secret_secret_id)}"
+    if entry.app_id_secret_id:
+        viewer_token = f"{_secret(entry.app_id_secret_id)}|{_secret(entry.app_secret_secret_id)}"
+    else:
+        viewer_token = access_token
     debug = _meta_get(
         f"{FACEBOOK_GRAPH}/debug_token",
-        {"input_token": access_token, "access_token": app_token},
+        {"input_token": access_token, "access_token": viewer_token},
         f"{entry.platform} expiry check",
     ).get("data", {})
 
