@@ -11,8 +11,6 @@ NOW = datetime(2026, 12, 1, tzinfo=UTC)
 SECRETS = {
     "facebook_page_token": json.dumps({"access_token": "EAAfacebooktoken"}),
     "instagram_bearer_token": "EAAinstagramtoken",
-    "facebook_app_id": "111",
-    "facebook_app_secret": "fbsecret",
     "instagram_app_id": "222",
     "instagram_app_secret": "igsecret",
     "threads_long_lived_access_token": "THthreadstoken",
@@ -60,7 +58,7 @@ def test_check_expiry_passes_when_tokens_have_time_left(monkeypatch):
     calls = _serve_debug(monkeypatch, {"EAAfacebooktoken": never, "EAAinstagramtoken": healthy})
 
     assert tm.check_expiry(NOW) == []
-    assert calls[0]["access_token"] == "111|fbsecret"
+    assert calls[0]["access_token"] == "EAAfacebooktoken"
     assert calls[1]["access_token"] == "222|igsecret"
 
 
