@@ -10,6 +10,7 @@ from typing import Any
 
 import googleapiclient.discovery
 import pyarrow as pa
+import requests
 from google.auth import exceptions as auth_exceptions
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -388,6 +389,11 @@ VIDEO_CATEGORY_ID_TO_TITLE = {
     "44": "Trailers",
 }
 
+VIDEO_CLASSIFICATION_BQ_SCHEMA = {
+    "video_id": pa.string(),
+    "long_short_format": pa.string(),
+}
+
 # functions for single purpose reports
 
 
@@ -577,6 +583,39 @@ def get_video_titles(youtube_dataapi_v3_service: Resource, video_ids: list[str])
             video_id_col.append(item["id"])
             video_title_col.append(item["snippet"]["title"])
     return pa.table({"video_id": video_id_col, "video_title": video_title_col})
+
+def get_historical_video_ids() -> list[str]:
+    """Fetches historical video IDs from two BigQuery tables and returns a combined list of unique video IDs."""
+    p_channel_video_ids =  retrieve_data_from_bq(project_id=PROJECT_ID, dataset_name="govuk_youtube_channel", table_name="p_channel_combined_a3_govuk_tb")["video_id"].to_pylist()
+    user_activity_video_ids = retrieve_data_from_bq(project_id=PROJECT_ID, dataset_name="govuk_youtube_channel_staging", table_name="user_activity")["video_id"].to_pylist()
+    return list(set(p_channel_video_ids + user_activity_video_ids))
+
+def get_video_classification(video_ids: list[str]) -> pa.Table:
+    """ Fetches video classification (is_long, is_short) for a list of video IDs.
+    Returns a pa.Table with columns: video_id, is_long, is_short.
+    The Data API accepts at most 50 IDs per request.
+    """
+    video_id_col, long_short_format_col = [], []
+    short_url = "https://www.youtube.com/shorts/"
+    video_ids = list(set(video_ids)) 
+    for id in video_ids:
+        if not id:
+            continue
+        video_id_col.append(id)
+        try:
+            response = requests.get(short_url + id, timeout=5, allow_redirects=True,stream=True)
+            try:
+                if response.url.endswith('shorts/' + id):
+                    long_short_format_col.append("Short")
+                elif response.url.endswith('watch?v=' + id):
+                    long_short_format_col.append("Long")
+                else:
+                    long_short_format_col.append(f"Unknown ({response.status_code})")
+            finally:
+                response.close()
+        except requests.RequestException:
+            long_short_format_col.append(None)
+    return pa.table({"video_id": video_id_col, "long_short_format": long_short_format_col})
 
 
 # authentication functions
@@ -981,6 +1020,12 @@ def refresh_video_ids_and_metadata(youtube_data_service: Resource, dataset: str)
     metadata_table = get_video_metadata(youtube_data_service, video_ids)
     logger.debug("Video metadata:\n%s", metadata_table)
     load_data_to_bq(metadata_table, "video_id_metadata_mapping", dataset, VIDEO_METADATA_BQ_SCHEMA)
+
+    historical_video_ids = get_historical_video_ids()
+    video_ids = list(set(video_ids + historical_video_ids))
+    video_ids_classification_table = get_video_classification(video_ids)
+    logger.debug("Video classification:\n%s", video_ids_classification_table)
+    load_data_to_bq(video_ids_classification_table, "video_id_classification_mapping", dataset, VIDEO_CLASSIFICATION_BQ_SCHEMA)
 
 
 def load_video_ids(full_dataset: bool) -> tuple[list[str], str]:
