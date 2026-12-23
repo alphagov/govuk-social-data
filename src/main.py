@@ -587,7 +587,7 @@ def get_video_titles(youtube_dataapi_v3_service: Resource, video_ids: list[str])
 def get_historical_video_ids() -> list[str]:
     """Fetches historical video IDs from two BigQuery tables and returns a combined list of unique video IDs."""
     p_channel_video_ids =  retrieve_data_from_bq(project_id=PROJECT_ID, dataset_name="govuk_youtube_channel", table_name="p_channel_combined_a3_govuk_tb")["video_id"].to_pylist()
-    user_activity_video_ids = retrieve_data_from_bq(project_id=PROJECT_ID, dataset_name="govuk_youtube_channel_staging", table_name="user_activity")["video_id"].to_pylist()
+    user_activity_video_ids = retrieve_data_from_bq(project_id=PROJECT_ID, dataset_name=STAGING_DATASET, table_name="user_activity")["video_id"].to_pylist()
     return list(set(p_channel_video_ids + user_activity_video_ids))
 
 def get_video_classification(video_ids: list[str]) -> pa.Table:
@@ -1031,7 +1031,7 @@ def refresh_video_ids_and_metadata(youtube_data_service: Resource, dataset: str)
 def load_video_ids(full_dataset: bool) -> tuple[list[str], str]:
     """Returns the video IDs to report on and the dataset to load into."""
     if full_dataset:
-        metadata_table = retrieve_data_from_bq(PROJECT_ID, STAGING_DATASET, "video_id_metadata_mapping")
+        metadata_table = retrieve_data_from_bq(project_id=PROJECT_ID, dataset_name=STAGING_DATASET, table_name="video_id_metadata_mapping")
         return metadata_table["video_id"].to_pylist(), STAGING_DATASET
     logger.info("Using hardcoded sample video IDs. Set --full-dataset to True to read video IDs from BigQuery.")
     return list(SAMPLE_VIDEO_IDS), TEST_DATASET
