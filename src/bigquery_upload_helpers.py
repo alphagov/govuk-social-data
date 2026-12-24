@@ -206,12 +206,12 @@ def load_data_to_bq(table: pa.Table, table_name: str, dataset_name: str, job_sch
         raise
 
 
-def retrieve_data_from_bq(PROJECT_ID: str, dataset_name: str, table_name: str) -> pa.Table:
+def retrieve_data_from_bq(project_id: str, dataset_name: str, table_name: str) -> pa.Table:
     """Reads all rows from a BigQuery table and returns them as a pa.Table."""
-    destination_table_id = f"{PROJECT_ID}.{dataset_name}.{table_name}"
+    destination_table_id = f"{project_id}.{dataset_name}.{table_name}"
     query = f"SELECT * FROM `{destination_table_id}`"
     try:
-        client = bigquery.Client(project=PROJECT_ID)
+        client = bigquery.Client(project=project_id)
         return client.query(query).to_arrow()
     except Exception:
         logger.exception("Failed to retrieve data from %s", destination_table_id)
